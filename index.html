@@ -1,23 +1,641 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="id">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FINDIT — Barang Hilang &amp; Temuan Polban</title>
-    <meta name="description" content="Sistem digital pengelolaan barang hilang dan barang temuan di lingkungan kampus Politeknik Negeri Bandung." />
-    <meta property="og:title" content="FINDIT — Barang Hilang &amp; Temuan Polban" />
-    <meta property="og:description" content="Membantu mahasiswa melaporkan, mencari, mencocokkan, dan mengembalikan barang hilang melalui satu platform digital." />
-    <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-  </head>
-  <body class="bg-[#fcfcfa] text-[#1c2420] antialiased selection:bg-[#d7e5dc] selection:text-[#1c2420]">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FINDIT Polban — Database Excel</title>
+  <!-- Library SheetJS untuk baca & tulis file .xlsx langsung -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --primary: #0f4c81;
+      --primary-hover: #0c3b65;
+      --success: #16a34a;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); line-height: 1.5; }
+
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 1rem 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+    }
+    header h1 { font-size: 1.25rem; font-weight: 700; }
+    header span { font-size: 0.8rem; opacity: 0.88; display: block; }
+
+    .header-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+    .status-badge {
+      font-size: 0.78rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.2);
+      font-weight: 600;
+    }
+
+    .container { max-width: 1180px; margin: 1.25rem auto; padding: 0 1rem; }
+
+    .excel-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0.95rem 1.15rem;
+      margin-bottom: 1.1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    nav.tabs { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1.1rem; }
+    nav.tabs button {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 0.52rem 0.95rem;
+      border-radius: var(--radius);
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.88rem;
+      transition: 0.15s;
+    }
+    nav.tabs button:hover { border-color: var(--primary); color: var(--primary); }
+    nav.tabs button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    .card h2 { font-size: 1.08rem; margin-bottom: 0.75rem; color: var(--primary); }
+    .hint { font-size: 0.84rem; color: var(--muted); margin-bottom: 0.9rem; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+    .form-group { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.8rem; }
+    .form-group label { font-size: 0.84rem; font-weight: 600; }
+    .form-group input, .form-group select, .form-group textarea {
+      padding: 0.52rem 0.7rem;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font-size: 0.9rem;
+      background: #fff;
+    }
+    .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(15, 76, 129, 0.12);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.55rem 1rem;
+      border: none;
+      border-radius: 7px;
+      font-weight: 600;
+      font-size: 0.86rem;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-warning { background: var(--warning); color: #fff; }
+    .btn-secondary { background: #e2e8f0; color: var(--text); }
+
+    .table-wrap { overflow-x: auto; margin-top: 0.75rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td {
+      padding: 0.55rem 0.7rem;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+      max-width: 240px;
+      word-break: break-word;
+    }
+    th { background: #f8fafc; font-weight: 700; color: var(--primary); white-space: nowrap; }
+    tr:hover td { background: #f8fafc; }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .badge-unsaved {
+      display: none;
+      background: var(--warning);
+      color: #fff;
+      font-size: 0.75rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .badge-unsaved.show { display: inline-block; }
+
+    .toast {
+      position: fixed; bottom: 1.25rem; right: 1.25rem;
+      background: var(--text); color: #fff;
+      padding: 0.75rem 1.05rem; border-radius: 8px; font-size: 0.86rem;
+      opacity: 0; transform: translateY(12px); pointer-events: none;
+      transition: all 0.2s ease; z-index: 999; max-width: 380px;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.success { background: var(--success); }
+    .toast.error { background: var(--danger); }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div>
+      <h1>FINDIT Polban</h1>
+      <span>1 File Penuh — Semua form terhubung langsung ke <strong>DATABASE FINDIT.xlsx</strong></span>
+    </div>
+    <div class="header-actions">
+      <span class="badge-unsaved" id="unsavedBadge">Ada perubahan belum disimpan ke .xlsx</span>
+      <span class="status-badge" id="excelStatus">Menyiapkan...</span>
+      <button class="btn btn-success" onclick="saveExcel()">Simpan ke XLSX</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- BAR SAMBUNG KE FILE XLSX -->
+    <div class="excel-bar">
+      <div>
+        <strong>File Aktif:</strong> <span id="fileNameLabel">DATABASE FINDIT.xlsx</span>
+        <div style="font-size: 0.8rem; color: var(--muted);">
+          Klik <strong>Sambungkan File XLSX</strong> (Chrome/Edge) agar setiap kali submit langsung menimpa file Excel kamu, atau pakai <strong>Pilih Manual</strong> / <strong>Auto-Load Live Server</strong>.
+        </div>
+      </div>
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <button class="btn btn-primary" onclick="connectExcelDirect()">Sambungkan File XLSX</button>
+        <input type="file" id="excelFileInput" accept=".xlsx,.xls" style="display:none" />
+        <button class="btn btn-secondary" onclick="document.getElementById('excelFileInput').click()">Pilih Manual</button>
+        <button class="btn btn-secondary" onclick="tryAutoLoadExcel()">Muat Ulang</button>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="active" data-tab="data">Lihat Data Sheet</button>
+      <button data-tab="hilang">Lapor Hilang</button>
+      <button data-tab="temuan">Lapor Temuan</button>
+      <button data-tab="pencocokan">Pencocokan</button>
+      <button data-tab="klaim">Ajukan Klaim</button>
+      <button data-tab="riwayat">Riwayat Status</button>
+      <button data-tab="users">Users</button>
+    </nav>
+
+    <!-- PANEL: LIHAT DATA -->
+    <section class="panel active" id="panel-data">
+      <div class="card">
+        <h2>Isi Database Excel</h2>
+        <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.6rem;">
+          <select id="sheetSelect" onchange="renderActiveSheetTable()" style="padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 7px;">
+            <option value="Laporan_Hilang">Laporan_Hilang</option>
+            <option value="Laporan_Temuan">Laporan_Temuan</option>
+            <option value="Pencocokan">Pencocokan</option>
+            <option value="Klaim">Klaim</option>
+            <option value="Riwayat_Status">Riwayat_Status</option>
+            <option value="Users">Users</option>
+          </select>
+          <span id="rowInfo" style="font-size: 0.85rem; color: var(--muted);"></span>
+        </div>
+        <div class="table-wrap" id="tableContainer"></div>
+      </div>
+    </section>
+
+    <!-- PANEL: LAPOR HILANG -->
+    <section class="panel" id="panel-hilang">
+      <div class="card">
+        <h2>Form Laporan Barang Hilang</h2>
+        <p class="hint">Otomatis masuk ke sheet <code>Laporan_Hilang</code>.</p>
+        <form id="formHilang">
+          <div class="grid">
+            <div class="form-group"><label>Nama Barang *</label><input name="Nama_Barang" required placeholder="Contoh: Tumbler Corkcicle" /></div>
+            <div class="form-group"><label>Warna</label><input name="Warna" placeholder="Contoh: Hitam" /></div>
+            <div class="form-group"><label>Merek</label><input name="Merek" placeholder="Contoh: Corkcicle" /></div>
+            <div class="form-group"><label>Lokasi Hilang</label><input name="Lokasi_Hilang" placeholder="Gedung H Lt. 2" /></div>
+            <div class="form-group"><label>Nama Pelapor</label><input name="Nama_Pelapor" /></div>
+            <div class="form-group"><label>Kontak / No. WA</label><input name="Kontak" placeholder="08xxxxxxxxxx" /></div>
+          </div>
+          <div class="form-group"><label>Deskripsi / Ciri Khusus</label><textarea name="Deskripsi" rows="2"></textarea></div>
+          <button type="submit" class="btn btn-primary">Simpan ke Laporan_Hilang</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- PANEL: LAPOR TEMUAN -->
+    <section class="panel" id="panel-temuan">
+      <div class="card">
+        <h2>Form Laporan Barang Temuan</h2>
+        <p class="hint">Otomatis masuk ke sheet <code>Laporan_Temuan</code>.</p>
+        <form id="formTemuan">
+          <div class="grid">
+            <div class="form-group"><label>Nama Barang *</label><input name="Nama_Barang" required placeholder="Contoh: Kunci Motor" /></div>
+            <div class="form-group"><label>Warna</label><input name="Warna" /></div>
+            <div class="form-group"><label>Merek</label><input name="Merek" /></div>
+            <div class="form-group"><label>Lokasi Temuan</label><input name="Lokasi_Temuan" placeholder="Parkiran JTIK" /></div>
+            <div class="form-group"><label>Nama Penemu</label><input name="Nama_Penemu" /></div>
+            <div class="form-group"><label>Kontak / No. WA</label><input name="Kontak" placeholder="08xxxxxxxxxx" /></div>
+          </div>
+          <div class="form-group"><label>Deskripsi / Ciri Khusus</label><textarea name="Deskripsi" rows="2"></textarea></div>
+          <button type="submit" class="btn btn-primary">Simpan ke Laporan_Temuan</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- PANEL: PENCOCOKAN -->
+    <section class="panel" id="panel-pencocokan">
+      <div class="card">
+        <h2>Form Pencocokan Barang</h2>
+        <p class="hint">Otomatis masuk ke sheet <code>Pencocokan</code>.</p>
+        <form id="formPencocokan">
+          <div class="grid">
+            <div class="form-group"><label>ID Laporan *</label><input name="ID_Laporan" required placeholder="LPR-..." /></div>
+            <div class="form-group"><label>ID Temuan *</label><input name="ID_Temuan" required placeholder="TMN-..." /></div>
+            <div class="form-group"><label>Kecocokan Nama (%)</label><input name="Kecocokan_Nama" placeholder="0 - 100" /></div>
+            <div class="form-group"><label>Kecocokan Warna (%)</label><input name="Kecocokan_Warna" placeholder="0 - 100" /></div>
+            <div class="form-group"><label>Kecocokan Merek (%)</label><input name="Kecocokan_Merek" placeholder="0 - 100" /></div>
+            <div class="form-group"><label>Kecocokan Lokasi (%)</label><input name="Kecocokan_Lokasi" placeholder="0 - 100" /></div>
+            <div class="form-group"><label>Skor Kecocokan (%)</label><input name="Skor_Kecocokan" placeholder="0 - 100" /></div>
+            <div class="form-group">
+              <label>Status Verifikasi</label>
+              <select name="Status_Verifikasi">
+                <option value="menunggu">menunggu</option>
+                <option value="cocok">cocok</option>
+                <option value="tidak cocok">tidak cocok</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group"><label>Alasan Matching</label><textarea name="Alasan_Matching" rows="2"></textarea></div>
+          <div class="form-group"><label>Rekomendasi AI</label><textarea name="Rekomendasi_AI" rows="2"></textarea></div>
+          <button type="submit" class="btn btn-primary">Simpan ke Pencocokan</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- PANEL: KLAIM -->
+    <section class="panel" id="panel-klaim">
+      <div class="card">
+        <h2>Form Pengajuan Klaim</h2>
+        <p class="hint">Otomatis masuk ke sheet <code>Klaim</code>.</p>
+        <form id="formKlaim">
+          <div class="grid">
+            <div class="form-group"><label>ID Temuan *</label><input name="ID_Temuan" required placeholder="TMN-..." /></div>
+            <div class="form-group"><label>ID Laporan</label><input name="ID_Laporan" placeholder="LPR-..." /></div>
+            <div class="form-group"><label>Nama Pengklaim *</label><input name="Nama_Pengklaim" required /></div>
+            <div class="form-group"><label>Kontak Pengklaim *</label><input name="Kontak_Pengklaim" required placeholder="08xxxxxxxxxx / email" /></div>
+            <div class="form-group">
+              <label>Status Klaim</label>
+              <select name="Status_Klaim">
+                <option value="menunggu">menunggu</option>
+                <option value="disetujui">disetujui</option>
+                <option value="ditolak">ditolak</option>
+              </select>
+            </div>
+            <div class="form-group"><label>Tanggal Pengambilan</label><input type="date" name="Tanggal_Pengambilan" /></div>
+          </div>
+          <div class="form-group"><label>Bukti Kepemilikan *</label><textarea name="Bukti_Kepemilikan" rows="2" required></textarea></div>
+          <div class="form-group"><label>Catatan Admin</label><textarea name="Catatan_Admin" rows="2"></textarea></div>
+          <button type="submit" class="btn btn-primary">Simpan ke Klaim</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- PANEL: RIWAYAT STATUS -->
+    <section class="panel" id="panel-riwayat">
+      <div class="card">
+        <h2>Form Riwayat Status</h2>
+        <p class="hint">Otomatis masuk ke sheet <code>Riwayat_Status</code> (kolom <code>Tanggal Perubahan</code> memakai spasi).</p>
+        <form id="formRiwayat">
+          <div class="grid">
+            <div class="form-group"><label>ID Laporan</label><input name="ID_Laporan" placeholder="LPR-..." /></div>
+            <div class="form-group"><label>ID Temuan</label><input name="ID_Temuan" placeholder="TMN-..." /></div>
+            <div class="form-group"><label>Status Sebelumnya *</label><input name="Status_Sebelumnya" required placeholder="aktif / menunggu" /></div>
+            <div class="form-group"><label>Status Terbaru *</label><input name="Status_Terbaru" required placeholder="selesai / diklaim" /></div>
+            <div class="form-group"><label>Diubah Oleh *</label><input name="Diubah_Oleh" required placeholder="Admin / Nama" /></div>
+          </div>
+          <div class="form-group"><label>Catatan</label><textarea name="Catatan" rows="2"></textarea></div>
+          <button type="submit" class="btn btn-primary">Simpan ke Riwayat_Status</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- PANEL: USERS -->
+    <section class="panel" id="panel-users">
+      <div class="card">
+        <h2>Form Tambah User</h2>
+        <p class="hint">Otomatis masuk ke sheet <code>Users</code>.</p>
+        <form id="formUsers">
+          <div class="grid">
+            <div class="form-group"><label>Nama *</label><input name="Nama" required placeholder="Nama lengkap" /></div>
+            <div class="form-group"><label>Email *</label><input type="email" name="Email" required placeholder="nama@polban.ac.id" /></div>
+            <div class="form-group">
+              <label>Role</label>
+              <select name="Role">
+                <option value="mahasiswa">mahasiswa</option>
+                <option value="admin">admin</option>
+                <option value="petugas">petugas</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Status Akun</label>
+              <select name="Status_Akun">
+                <option value="aktif">aktif</option>
+                <option value="nonaktif">nonaktif</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">Simpan ke Users</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const EXCEL_FILENAME = 'DATABASE FINDIT.xlsx';
+    const CACHE_KEY = 'findit_xlsx_cache_b64';
+    let workbook = null;
+    let fileHandle = null; // Jika tersambung langsung via File System Access API
+
+    const DEFAULT_HEADERS = {
+      Laporan_Hilang: ['ID_Laporan', 'Nama_Barang', 'Warna', 'Merek', 'Lokasi_Hilang', 'Nama_Pelapor', 'Kontak', 'Deskripsi', 'Status_Laporan', 'Tanggal_Lapor'],
+      Laporan_Temuan: ['ID_Temuan', 'Nama_Barang', 'Warna', 'Merek', 'Lokasi_Temuan', 'Nama_Penemu', 'Kontak', 'Deskripsi', 'Status_Laporan', 'Tanggal_Temuan'],
+      Pencocokan: ['ID_Matching', 'ID_Laporan', 'ID_Temuan', 'Kecocokan_Nama', 'Kecocokan_Warna', 'Kecocokan_Merek', 'Kecocokan_Lokasi', 'Skor_Kecocokan', 'Alasan_Matching', 'Rekomendasi_AI', 'Status_Verifikasi', 'Tanggal_Matching'],
+      Klaim: ['ID_Klaim', 'ID_Temuan', 'ID_Laporan', 'Nama_Pengklaim', 'Kontak_Pengklaim', 'Bukti_Kepemilikan', 'Tanggal_Klaim', 'Status_Klaim', 'Catatan_Admin', 'Tanggal_Pengambilan'],
+      Riwayat_Status: ['ID_Riwayat', 'ID_Laporan', 'ID_Temuan', 'Status_Sebelumnya', 'Status_Terbaru', 'Diubah_Oleh', 'Tanggal Perubahan', 'Catatan'],
+      Users: ['User_ID', 'Nama', 'Email', 'Role', 'Status_Akun', 'Tanggal_Daftar'],
+    };
+
+    function showToast(msg, type = '') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'toast show ' + type;
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { el.className = 'toast'; }, 3500);
+    }
+
+    function genId(prefix) {
+      const s = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+      const r = Math.random().toString(36).slice(2, 6).toUpperCase();
+      return `${prefix}-${s}-${r}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function ensureWorkbook() {
+      if (!workbook) workbook = XLSX.utils.book_new();
+      Object.keys(DEFAULT_HEADERS).forEach((name) => {
+        if (!workbook.SheetNames.includes(name)) {
+          const ws = XLSX.utils.aoa_to_sheet([DEFAULT_HEADERS[name]]);
+          XLSX.utils.book_append_sheet(workbook, ws, name);
+        }
+      });
+    }
+
+    function cacheWorkbook() {
+      try {
+        const b64 = XLSX.write(workbook, { bookType: 'xlsx', type: 'base64' });
+        localStorage.setItem(CACHE_KEY, b64);
+      } catch { /* abaikan jika penuh */ }
+    }
+
+    function setUnsaved(flag) {
+      document.getElementById('unsavedBadge').classList.toggle('show', flag);
+    }
+
+    // Mode 1: Sambung langsung (baca + tulis langsung ke file .xlsx di komputer)
+    async function connectExcelDirect() {
+      if (!window.showOpenFilePicker) {
+        document.getElementById('excelFileInput').click();
+        return showToast('Browser ini belum mendukung tulis langsung; pakai Pilih Manual.', 'error');
+      }
+      try {
+        const [handle] = await window.showOpenFilePicker({
+          types: [{ description: 'Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }],
+          multiple: false,
+        });
+        fileHandle = handle;
+        const file = await fileHandle.getFile();
+        const buf = await file.arrayBuffer();
+        workbook = XLSX.read(buf, { type: 'array' });
+        ensureWorkbook();
+        cacheWorkbook();
+        setUnsaved(false);
+        document.getElementById('fileNameLabel').textContent = file.name + ' (Tersambung Langsung)';
+        document.getElementById('excelStatus').textContent = 'Tersambung Langsung';
+        renderActiveSheetTable();
+        showToast(`Tersambung langsung ke ${file.name}!`, 'success');
+      } catch (err) {
+        if (err.name !== 'AbortError') showToast('Gagal menyambungkan: ' + err.message, 'error');
+      }
+    }
+
+    // Mode 2: Pilih Manual
+    document.getElementById('excelFileInput').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        fileHandle = null;
+        const buf = await file.arrayBuffer();
+        workbook = XLSX.read(buf, { type: 'array' });
+        ensureWorkbook();
+        cacheWorkbook();
+        setUnsaved(false);
+        document.getElementById('fileNameLabel').textContent = file.name;
+        document.getElementById('excelStatus').textContent = 'Excel Terhubung';
+        renderActiveSheetTable();
+        showToast(`Berhasil membuka ${file.name}`, 'success');
+      } catch (err) {
+        showToast('Gagal membaca Excel: ' + err.message, 'error');
+      }
+    });
+
+    // Mode 3: Auto-Load dari Live Server (atau cache lokal)
+    async function tryAutoLoadExcel() {
+      try {
+        const res = await fetch(encodeURI(EXCEL_FILENAME));
+        if (!res.ok) throw new Error('not found');
+        const buf = await res.arrayBuffer();
+        workbook = XLSX.read(buf, { type: 'array' });
+        ensureWorkbook();
+        cacheWorkbook();
+        setUnsaved(false);
+        document.getElementById('fileNameLabel').textContent = EXCEL_FILENAME;
+        document.getElementById('excelStatus').textContent = 'Excel Dimuat';
+        renderActiveSheetTable();
+        showToast('DATABASE FINDIT.xlsx otomatis dimuat!', 'success');
+      } catch {
+        const cached = localStorage.getItem(CACHE_KEY);
+        if (cached) {
+          workbook = XLSX.read(cached, { type: 'base64' });
+          ensureWorkbook();
+          document.getElementById('excelStatus').textContent = 'Mode Cache Lokal';
+          renderActiveSheetTable();
+        } else {
+          ensureWorkbook();
+          document.getElementById('excelStatus').textContent = 'Belum Terhubung';
+          renderActiveSheetTable();
+        }
+      }
+    }
+
+    // Simpan ke XLSX (kalau sudah tersambung langsung -> overwrite file aslinya, kalau belum -> download)
+    async function saveExcel(silent = false) {
+      ensureWorkbook();
+      cacheWorkbook();
+      if (fileHandle) {
+        try {
+          const out = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+          const writable = await fileHandle.createWritable();
+          await writable.write(out);
+          await writable.close();
+          setUnsaved(false);
+          if (!silent) showToast('Perubahan langsung tersimpan ke file .xlsx!', 'success');
+          return true;
+        } catch (err) {
+          if (!silent) showToast('Gagal menimpa file: ' + err.message, 'error');
+        }
+      }
+      if (!silent) {
+        XLSX.writeFile(workbook, EXCEL_FILENAME);
+        setUnsaved(false);
+        showToast(`File ${EXCEL_FILENAME} berhasil diunduh!`, 'success');
+      }
+      return false;
+    }
+
+    function renderActiveSheetTable() {
+      ensureWorkbook();
+      const sheetName = document.getElementById('sheetSelect').value;
+      const ws = workbook.Sheets[sheetName];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      const container = document.getElementById('tableContainer');
+
+      if (!rows.length) {
+        container.innerHTML = `<p class="hint">Sheet <strong>${escapeHtml(sheetName)}</strong> masih kosong.</p>`;
+        document.getElementById('rowInfo').textContent = '0 baris';
+        return;
+      }
+
+      const headers = rows[0];
+      const dataRows = rows.slice(1).filter((r) => r.some((c) => String(c).trim() !== ''));
+      document.getElementById('rowInfo').textContent = `Total: ${dataRows.length} baris`;
+
+      if (!dataRows.length) {
+        container.innerHTML = `<p class="hint">Header siap. Belum ada data di sheet <strong>${escapeHtml(sheetName)}</strong>.</p>`;
+        return;
+      }
+
+      let html = '<table><thead><tr>' + headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('') + '</tr></thead><tbody>';
+      dataRows.forEach((r) => {
+        html += '<tr>' + headers.map((_, i) => `<td>${escapeHtml(r[i] ?? '')}</td>`).join('') + '</tr>';
+      });
+      html += '</tbody></table>';
+      container.innerHTML = html;
+    }
+
+    async function appendRowToSheet(sheetName, obj) {
+      ensureWorkbook();
+      const ws = workbook.Sheets[sheetName];
+      const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      const headers = matrix.length && matrix[0].length ? matrix[0] : DEFAULT_HEADERS[sheetName];
+      if (!matrix.length) matrix.push(headers);
+
+      const newRow = headers.map((h) => (obj[h] !== undefined ? obj[h] : ''));
+      matrix.push(newRow);
+      workbook.Sheets[sheetName] = XLSX.utils.aoa_to_sheet(matrix);
+      cacheWorkbook();
+      setUnsaved(true);
+      renderActiveSheetTable();
+
+      if (fileHandle) {
+        const ok = await saveExcel(true);
+        if (ok) {
+          showToast(`Data masuk & langsung tersimpan ke ${sheetName}!`, 'success');
+          return;
+        }
+      }
+      showToast(`Data masuk ke ${sheetName}. Klik "Simpan ke XLSX" untuk update file.`, 'success');
+    }
+
+    // Navigasi tab
+    document.querySelectorAll('nav.tabs button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('nav.tabs button').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    function bindForm(formId, sheetName, prepareFn) {
+      document.getElementById(formId).addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const data = Object.fromEntries(new FormData(e.target).entries());
+        prepareFn(data);
+        await appendRowToSheet(sheetName, data);
+        e.target.reset();
+        document.getElementById('sheetSelect').value = sheetName;
+      });
+    }
+
+    bindForm('formHilang', 'Laporan_Hilang', (d) => {
+      d.ID_Laporan = genId('LPR');
+      d.Status_Laporan = 'aktif';
+      d.Tanggal_Lapor = new Date().toISOString().slice(0, 10);
+    });
+
+    bindForm('formTemuan', 'Laporan_Temuan', (d) => {
+      d.ID_Temuan = genId('TMN');
+      d.Status_Laporan = 'tersedia';
+      d.Tanggal_Temuan = new Date().toISOString().slice(0, 10);
+    });
+
+    bindForm('formPencocokan', 'Pencocokan', (d) => {
+      d.ID_Matching = genId('MTC');
+      d.Tanggal_Matching = new Date().toISOString().slice(0, 10);
+    });
+
+    bindForm('formKlaim', 'Klaim', (d) => {
+      d.ID_Klaim = genId('KLM');
+      d.Tanggal_Klaim = new Date().toISOString().slice(0, 10);
+    });
+
+    bindForm('formRiwayat', 'Riwayat_Status', (d) => {
+      d.ID_Riwayat = genId('RWY');
+      d['Tanggal Perubahan'] = new Date().toISOString().slice(0, 10);
+    });
+
+    bindForm('formUsers', 'Users', (d) => {
+      d.User_ID = genId('USR');
+      d.Email = (d.Email || '').trim().toLowerCase();
+      d.Tanggal_Daftar = new Date().toISOString().slice(0, 10);
+    });
+
+    tryAutoLoadExcel();
+  </script>
+</body>
 </html>
